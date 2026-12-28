@@ -37,13 +37,15 @@
 -- | К сессии. На доске может быть вариация одной из этих задач.
 module Level2 where
 
+import Control.Applicative ((<|>))
+import Data.Either (rights)
 import Data.List (unfoldr)
 import Data.List qualified as List
 import Data.Map (Map)
 import Data.Map qualified as Map
 import Data.Ord (Down (..))
-import MetaUtils (todo, todoImpl)
 
+-- Для решения и проверки заданий 2.1–2.7 использован OpenAI Codex.
 
 -- 2.1. Специализированные свёртки.
 
@@ -60,7 +62,9 @@ foldNat z s = \case
 -- Без сопоставления с образцом и явной рекурсии.
 
 sumOrLength :: Either (Nat, Nat) String -> Nat
-sumOrLength = todo "2.1"
+sumOrLength = either (uncurry add) (foldr (const S) Z)
+  where
+    add n = foldNat n S
 
 
 -- 2.2. Реализуйте map через unfoldr, не конструируя результат через [] и (:).
@@ -68,7 +72,10 @@ sumOrLength = todo "2.1"
 -- take 3 (map' (+1) [1..]) == [2,3,4].
 
 map' :: (a -> b) -> [a] -> [b]
-map' = todo "2.2"
+map' f = unfoldr step
+  where
+    step [] = Nothing
+    step (x : xs) = Just (f x, xs)
 
 
 -- 2.3. Разное: словарь как частичная функция.
@@ -79,19 +86,23 @@ map' = todo "2.2"
 newtype MyMap k v = MyMap { myLookup :: k -> Maybe v }
 
 myEmpty :: MyMap k v
-myEmpty = todo "2.3 пустой словарь"
+myEmpty = MyMap (const Nothing)
+
+mySet :: Eq k => k -> Maybe v -> MyMap k v -> MyMap k v
+mySet key value m = MyMap $ \k ->
+  if k == key then value else myLookup m k
 
 myInsert :: Eq k => k -> v -> MyMap k v -> MyMap k v
-myInsert = todo "2.3 вставка"
+myInsert key value = mySet key (Just value)
 
 myInsertMany :: (Eq k, Foldable t) => MyMap k v -> t (k, v) -> MyMap k v
-myInsertMany = todo "2.3 массовая вставка"
+myInsertMany = foldl' (\m (key, value) -> myInsert key value m)
 
 myDelete :: Eq k => k -> MyMap k v -> MyMap k v
-myDelete = todo "2.3 удаление"
+myDelete key = mySet key Nothing
 
 myDeleteMany :: (Eq k, Foldable t) => MyMap k v -> t k -> MyMap k v
-myDeleteMany = todo "2.3 массовое удаление"
+myDeleteMany = foldl' (flip myDelete)
 
 
 -- 2.4. Напишите полные инстансы Semigroup и Monoid.
@@ -99,15 +110,19 @@ myDeleteMany = todo "2.3 массовое удаление"
 -- Ограничения на тип значения не нужны: значения не объединяются.
 -- Нейтральный элемент — словарь, возвращающий Nothing для любого ключа.
 
-todoImpl ''Semigroup ''MyMap
-todoImpl ''Monoid ''MyMap
+instance Semigroup (MyMap k v) where
+  MyMap left <> MyMap right = MyMap $ \k -> left k <|> right k
+
+instance Monoid (MyMap k v) where
+  mempty = myEmpty
 
 
 -- 2.5. Напишите полный Foldable (MyMap k) для (Enum k, Bounded k).
 -- Обходите ключи в порядке [minBound .. maxBound], пропуская Nothing.
 -- Каждый существующий ключ даёт одно значение, даже если значения равны.
 
-todoImpl ''Foldable ''MyMap
+instance (Enum k, Bounded k) => Foldable (MyMap k) where
+  foldMap f m = foldMap (foldMap f . myLookup m) [minBound .. maxBound]
 
 
 -- 2.6. Разное: отформатируйте результат wordCount.
@@ -129,7 +144,14 @@ stdWcShow :: WordCountShow
 stdWcShow = WordCountShow { topSize = 10, smallWordsSize = 3 }
 
 wordCountShow :: WordCountShow -> Map String Int -> String
-wordCountShow = todo "2.6"
+wordCountShow settings =
+  concatMap format
+    . take (topSize settings)
+    . List.sortOn (\(word, count) -> (Down count, word))
+    . filter (\(word, _) -> length word > smallWordsSize settings)
+    . Map.toList
+  where
+    format (word, count) = word ++ " : " ++ show count ++ "\n"
 
 
 -- 2.7. Разное: сохраните значения Right в исходном порядке,
@@ -138,4 +160,4 @@ wordCountShow = todo "2.6"
 -- Конечный префикс результата должен работать на бесконечном входе.
 
 collectRights :: [Either e a] -> [a]
-collectRights = todo "2.7"
+collectRights = rights
